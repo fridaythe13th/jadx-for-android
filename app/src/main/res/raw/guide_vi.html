@@ -1,0 +1,86 @@
+<h4>1. Mở file</h4>
+<ul>
+<li><b>Choose file</b>: mở APK, DEX, JAR, AAR, CLASS, APKS hoặc XAPK trong máy.</li>
+<li><b>Choose installed app</b>: chọn một app đã cài. Tích <b>Show system apps</b> để hiện cả app hệ thống.</li>
+<li>Lúc mở, tab <b>Log mở app</b> hiện từng bước đang chạy gì, chạy thế nào và log của bước đó. Xem lại: menu ⋮, chọn <b>Log mở app</b>.</li>
+<li>Muốn mở file khác: menu ⋮, chọn <b>Open file…</b> hoặc <b>Open installed app…</b></li>
+</ul>
+<br>
+<h4>2. Cây package (nút ☰)</h4>
+<ul>
+<li><b>Source code</b> chứa code, <b>Resources</b> chứa manifest, layout, ảnh.</li>
+<li>Chạm vào thư mục để mở ra, chạm vào class hoặc file để xem.</li>
+<li><b>Nhấn giữ</b> một class, method hoặc package: hiện các lệnh như Usages, Rename.</li>
+<li>Trên tablet, cây nằm cố định bên trái: bấm ☰ để ẩn/hiện, kéo vạch dọc để đổi độ rộng.</li>
+<li>Màn hình ngang thì thanh có nút ☰ và ⋮ nằm ở cạnh trái, màn hình dọc thì nằm trên cùng.</li>
+<li>Đang xem một class mà muốn biết nó ở đâu trong cây: menu ⋮, chọn <b>Show in tree</b>.</li>
+</ul>
+<br>
+<h4>3. Thao tác trên code</h4>
+<ul>
+<li><b>Chạm một lần</b> vào tên class, method, field hoặc biến: hiện thanh lệnh bên dưới.</li>
+<li><b>Chạm hai lần</b>: nhảy tới nơi khai báo.</li>
+<li><b>Nhấn giữ rồi kéo</b>: bôi đen để copy hoặc tìm kiếm. Nhấc tay rồi vẫn chỉnh được bằng cách kéo hai tay nắm ở đầu và cuối vùng chọn; bấm chỗ khác để bỏ chọn.</li>
+<li><b>Chụm hoặc mở hai ngón</b>: đổi cỡ chữ.</li>
+<li>Dòng dài tự xuống dòng cho vừa màn hình. Muốn cuộn ngang thì tắt <b>Wrap long lines</b> ở float menu hoặc menu ⋮.</li>
+<li><b>Float menu</b> (nút tròn nổi): bấm để hiện các thao tác nhanh, kéo để đổi chỗ. Bật/tắt xong menu vẫn mở; bấm ra ngoài, bấm lại nút tròn hoặc bấm Back để đóng.</li>
+<li><b>Kéo thanh bên phải</b>: cuộn nhanh.</li>
+<li>Nút ← và →: quay lại hoặc đi tới chỗ vừa xem.</li>
+</ul>
+<br>
+<h4>4. Thanh lệnh khi chạm vào tên</h4>
+<ul>
+<li><b>Go to</b>: tới nơi khai báo.</li>
+<li><b>Usages</b>: tìm mọi chỗ dùng nó.</li>
+<li><b>Rename</b>: đổi tên, mở lại file vẫn nhớ. Để trống để lấy lại tên gốc.</li>
+<li><b>Frida</b>, <b>Xposed</b>: tạo sẵn đoạn code hook để copy.</li>
+<li><b>Copy name</b>: copy tên đầy đủ.</li>
+</ul>
+<br>
+<h4>5. Các kiểu xem code</h4>
+<ul>
+<li><b>Code</b>: Java đã dịch ngược, dùng nhiều nhất.</li>
+<li><b>Smali</b>: mã gốc trong DEX, dùng khi bản Java bị lỗi hoặc khó tin.</li>
+<li><b>Simple</b>, <b>Fallback</b>: bản dịch thô hơn, thử khi Code báo lỗi ở một method.</li>
+</ul>
+<br>
+<h4>6. Tìm kiếm</h4>
+<ul>
+<li>Nút kính lúp: tìm trong cả app. Tích chỗ cần tìm: <b>Class</b>, <b>Method</b>, <b>Field</b>, <b>Code</b>, <b>Resources</b>.</li>
+<li>Chạm một kết quả để xem trước file: màn hình ngang hiện ở cột bên phải, màn hình dọc bung ra ngay dưới, chạm lần nữa để thu lại. Bấm <b>Open</b> để mở hẳn file.</li>
+<li><b>Limit to package</b>: chỉ tìm trong một package, nhanh hơn nhiều.</li>
+<li>Menu ⋮, <b>Find in current file</b>: tìm trong file đang mở.</li>
+</ul>
+<br>
+<h4>7. Quét tìm chỗ đáng nghi</h4>
+<ul>
+<li>Menu ⋮, <b>Scan for problems…</b>: tích loại cần quét rồi bấm <b>Scan</b>. Bấm <b>Stop</b> để dừng giữa chừng.</li>
+<li><b>Manifest</b>: component mở cho app khác, debuggable, backup, HTTP, deep link.</li>
+<li><b>Secrets</b>: khóa, token, mật khẩu, địa chỉ server viết sẵn trong code và resource.</li>
+<li><b>Dangerous code</b>: WebView, TLS, mã hóa yếu, SQL, chạy lệnh, PendingIntent.</li>
+<li><b>Protections</b>: chống root, debug, Frida, máy ảo, SSL pinning, packer.</li>
+<li><b>Skip libraries</b>: bỏ qua thư viện phổ biến, nhanh và đỡ nhiễu.</li>
+<li>Sắp hết RAM thì app tạm dừng, báo đang dùng bao nhiêu và cho chọn loại quét tiếp.</li>
+<li>Ký hiệu: <b>H</b> nặng, <b>M</b> vừa, <b>L</b> nhẹ, <b>i</b> chỉ để biết. Đây là chỗ cần xem, chưa chắc là lỗ hổng.</li>
+</ul>
+<br>
+<h4>8. Bắt đầu phân tích một app</h4>
+<ul>
+<li>Menu ⋮, <b>Go to AndroidManifest.xml</b>: xem quyền và các thành phần của app.</li>
+<li>Menu ⋮, <b>Go to main activity</b>: tới màn hình chạy đầu tiên.</li>
+<li>Tìm các từ như <i>http</i>, <i>password</i>, <i>key</i>, <i>token</i> trong Code và Resources.</li>
+<li>Tên toàn a, b, c: bật <b>Deobfuscation</b> trong menu ⋮ để có tên dễ phân biệt hơn.</li>
+</ul>
+<br>
+<h4>9. Xuất code</h4>
+<ul>
+<li><b>Export sources (zip)…</b>: lưu toàn bộ code và resource.</li>
+<li><b>Export as Gradle project (zip)…</b>: lưu dạng project để mở bằng Android Studio.</li>
+</ul>
+<br>
+<h4>10. Khi gặp lỗi</h4>
+<ul>
+<li>Báo thiếu bộ nhớ: vào <b>Settings</b>, giảm <b>Threads</b> rồi mở lại.</li>
+<li>Method bị lỗi hoặc thiếu code: xem bản <b>Smali</b>, hoặc bật <b>Show inconsistent code</b> trong <b>Settings</b>.</li>
+<li>Chi tiết lỗi nằm trong menu ⋮, mục <b>Log</b>.</li>
+</ul>
