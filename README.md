@@ -100,6 +100,7 @@ Menu ⋮ → **Scan for problems…**, tick what to check, then tap **Scan**.
 - **Skip libraries** leaves out common libraries, which is faster and less noisy.
 - Results are marked **H** (high), **M** (medium), **L** (low) or **i** (information only). Tap one to see the code and a short explanation.
 - **L** and **i** show at most 1000 results per check. When a check is cut, the app shows the real total.
+- When one class takes longer than 20 seconds, the app asks whether to wait or skip it. The scan goes on until you choose.
 - When memory runs low, the scan pauses and asks what to continue with. Results found so far are kept.
 
 A result is a place worth reading, not proof of a vulnerability. The scan can also miss things, especially in obfuscated apps and native `.so` libraries.
@@ -136,6 +137,7 @@ On Linux or macOS, run `./gradlew :app:assembleDebug`. The APK is written to `ap
 | `DiskCodeCache.kt` | Keeps decompiled code on disk to save memory |
 | `CodeView.kt`, `Highlighter.kt` | Code viewer and syntax colors |
 | `Search.kt`, `Scan.kt` | Search, usages and the problem scan |
+| `Skip.kt` | Lets a scan give up on a class that takes too long |
 | `Snippets.kt` | Frida and Xposed snippets |
 | `MainActivity.kt`, `Tree.kt` | User interface |
 
@@ -217,6 +219,7 @@ Menu ⋮ → **Scan for problems…**, tích loại cần quét rồi bấm **Sc
 - **Skip libraries**: bỏ qua thư viện phổ biến, nhanh hơn và đỡ nhiễu.
 - Kết quả có ký hiệu **H** (nặng), **M** (vừa), **L** (nhẹ), **i** (chỉ để biết). Chạm vào để xem code và lời giải thích ngắn.
 - Mức **L** và **i** hiện tối đa 1000 kết quả mỗi luật. Nếu bị cắt, app ghi rõ tổng thật.
+- Class nào dịch quá 20 giây thì app hỏi đợi tiếp hay bỏ qua. Trong lúc chưa chọn, app vẫn quét tiếp.
 - Sắp hết RAM thì app tạm dừng và hỏi muốn quét tiếp loại nào. Kết quả đã thấy vẫn được giữ.
 
 Kết quả là chỗ đáng xem, chưa chắc là lỗ hổng. App cũng có thể bỏ sót, nhất là với app bị làm rối hoặc giấu code trong thư viện `.so`.

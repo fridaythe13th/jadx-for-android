@@ -48,9 +48,14 @@ import jadx.api.metadata.annotations.NodeDeclareRef
 import kotlin.concurrent.read
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** Seconds jadx may work on one class before the scan offers to skip it, and until it asks again. */
+private const val SLOW_CLASS = 20L
+private const val ASK_AGAIN = 60L
 
 class MainActivity : AppCompatActivity() {
     private lateinit var drawer: DrawerLayout
@@ -690,6 +695,7 @@ class MainActivity : AppCompatActivity() {
     private suspend fun loadTab(t: Tab): Loaded = withContext(Session.dispatcher) {
         var ci: ICodeInfo? = null
         val c = if (t.cls != null) Scan.lock.read {
+            if (Skip.isHalfDone(t.cls.classNode)) throw IllegalStateException("The running scan skipped this class. Open it again when the scan is over.")
             val s = when (t.mode) {
                 Mode.JAVA -> t.cls.codeInfo.also { ci = it }.codeStr
                 Mode.SMALI -> t.cls.smali
@@ -1143,13 +1149,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** head: first row of the box, gets the X in the top right corner. No title or button row, the list needs the space. */
-    private fun resultDialog(head: LinearLayout, box: LinearLayout, list: ListView, results: HitList, onClose: () -> Unit) {
+    private fun resultDialog(head: LinearLayout, box: LinearLayout, list: ListView, results: HitList, onClose: () -> Unit): View {
         val dlg = MaterialAlertDialogBuilder(this).setView(box)
             .setBackgroundInsetTop(dp(8)).setBackgroundInsetBottom(dp(8)).setBackgroundInsetStart(dp(12)).setBackgroundInsetEnd(dp(12)).create()
         head.addView(iconButton(R.drawable.ic_close, "Close") { dlg.dismiss() })
         list.clipToPadding = false
         list.setPadding(0, 0, 0, dp(12)) // the last row stays clear of the round corners
-        box.addView(ResultPanes(list, results), LinearLayout.LayoutParams(-1, 0, 1f))
+        val panes = ResultPanes(list, results)
+        box.addView(panes, LinearLayout.LayoutParams(-1, 0, 1f))
         dlg.setOnDismissListener { onClose(); results.preview.clear() }
         list.setOnItemClickListener { _, _, p, _ ->
             val h = results.hits.getOrNull(p) ?: return@setOnItemClickListener
@@ -1169,6 +1176,7 @@ class MainActivity : AppCompatActivity() {
         dlg.window?.setLayout(-1, -1)
         dlg.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dlg.window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        return panes
     }
 
     /** Landscape: list on the left, preview on the right. Portrait: list only, the preview opens under the tapped row. */
@@ -1201,13 +1209,63 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Offers to skip a class that takes very long. The scan goes on meanwhile, and the question goes away when the class or the scan is done. */
+    private suspend fun askAboutSlowClasses(watch: Skip.Watch) {
+        val askAt = HashMap<Any, Long>() // seconds of work on a class before the next question
+        while (true) {
+            delay(500)
+            val w = watch.slowest() ?: continue
+            if (w.seconds < (askAt[w.cls] ?: SLOW_CLASS)) continue
+            val text = TextView(this).apply { textSize = 14f; setPadding(dp(24), dp(12), dp(24), 0) }
+            var skip = false
+            val dlg = MaterialAlertDialogBuilder(this).setTitle("Class này dịch rất lâu").setView(ScrollView(this).apply { addView(text) })
+                .setPositiveButton("Đợi tiếp", null)
+                .setNegativeButton("Bỏ qua") { _, _ -> skip = true }.create()
+            dlg.setCanceledOnTouchOutside(false)
+            try {
+                while (watch.isRunning(w)) {
+                    text.text = "${w.cls.fullName}\n\nĐã dịch ${w.seconds} giây. App vẫn quét tiếp trong lúc chờ bạn chọn, class này xong thì hộp thoại tự đóng.\n\n" +
+                        "Đợi tiếp: nếu vẫn chưa xong thì $ASK_AGAIN giây nữa hỏi lại.\nBỏ qua: không kiểm tra class này, có ghi trong Log."
+                    if (!dlg.isShowing) dlg.show()
+                    delay(300)
+                    if (!dlg.isShowing) break
+                }
+            } finally {
+                if (dlg.isShowing) dlg.dismiss()
+            }
+            if (skip && watch.isRunning(w)) watch.skip(w.cls) else askAt[w.cls] = w.seconds + ASK_AGAIN
+        }
+    }
+
+    /** What each tick box of a scan does, in the order of [scanFlags]. */
+    private val scanHelp = arrayOf(
+        "Cấu hình của app: thành phần mở cho app khác, debuggable, backup, HTTP không mã hóa, deep link. Nhanh, không phải dịch code.",
+        "Khóa, token, mật khẩu, địa chỉ server viết sẵn trong code và resource. Phải dịch code nên lâu và tốn RAM.",
+        "Chỗ dùng hàm dễ gây lỗi: WebView, TLS, mã hóa yếu, SQL, chạy lệnh, nạp code động, PendingIntent. Phải dịch code nên lâu và tốn RAM.",
+        "Cách app tự vệ: chống root, debug, Frida, máy ảo, SSL pinning, packer. Phải dịch code nên lâu và tốn RAM.",
+        "Bỏ qua code của thư viện phổ biến (androidx, Google, Kotlin, OkHttp…). Nhanh hơn, đỡ tốn RAM, đỡ nhiễu, nhưng không thấy lỗi nằm trong thư viện.",
+    )
+
+    /** A tick box with its explanation below. Tapping the explanation ticks the box too. */
+    private fun withHelp(box: CheckBox, help: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(box, LinearLayout.LayoutParams(-1, -2))
+        addView(TextView(context).apply {
+            text = help
+            textSize = 13f
+            setTextColor(attrColor(com.google.android.material.R.attr.colorOnSurfaceVariant))
+            setPadding(dp(32), 0, 0, dp(10))
+            setOnClickListener { if (box.isEnabled) box.toggle() }
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+
     /** Asks what to go on with. Only the checks of this scan are offered: the others would miss the classes that are already done. */
     private fun lowMemoryDialog(o: Scan.Options, state: Scan.State, onStop: () -> Unit, onGo: (Scan.Options) -> Unit) {
         fun mb(b: Long) = b / (1 shl 20)
         val can = state.canResume
         val names = listOf("Manifest" to o.manifest, "Secrets" to o.secrets, "Dangerous code" to o.code, "Protections" to o.protections)
-        val boxes = names.map { (n, on) -> CheckBox(this).apply { text = n; isChecked = on; isVisible = on && can } }
-        val libs = CheckBox(this).apply { text = "Skip libraries"; isChecked = true; isVisible = can }
+        val boxes = names.map { (n, on) -> CheckBox(this).apply { text = n; isChecked = on } }
+        val libs = CheckBox(this).apply { text = "Skip libraries"; isChecked = true }
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
@@ -1215,10 +1273,10 @@ class MainActivity : AppCompatActivity() {
                 textSize = 14f
                 text = "Đã dùng tới ${mb(state.usedAtStop)} / ${mb(Scan.maxMemory())} MB RAM Android cho phép, dọn xong còn ${mb(Scan.usedMemory())} MB.\n" +
                     "Đã quét ${state.classesDone}" + (if (state.classCount > 0) " / ${state.classCount}" else "") + " class, thấy ${state.found} kết quả.\n\n" +
-                    if (!can) "Dọn xong vẫn không đủ chỗ để quét tiếp: file này quá lớn. Các kết quả đã thấy vẫn giữ trong danh sách." else "Tích loại muốn quét tiếp. App chạy tiếp từ chỗ đang dở, giữ kết quả cũ, và chỉ dùng 1 luồng cho đỡ tốn RAM nên sẽ chậm hơn."
+                    if (!can) "Dọn xong vẫn không đủ chỗ để quét tiếp: file này quá lớn. Các kết quả đã thấy vẫn giữ trong danh sách." else "Tích loại muốn quét tiếp. App chạy tiếp từ chỗ đang dở, giữ kết quả cũ, và chỉ dùng 1 luồng cho đỡ tốn RAM nên sẽ chậm hơn.\n\nBa loại phải dịch code cùng đọc chung một lượt, nên bỏ bớt một loại không đỡ RAM mấy. Tích Skip libraries mới đỡ nhiều."
+                setPadding(0, 0, 0, dp(8))
             })
-            boxes.forEach(::addView)
-            addView(libs)
+            if (can) (boxes + libs).forEachIndexed { i, b -> if (i == boxes.size || names[i].second) addView(withHelp(b, scanHelp[i])) }
         }
         var next: Scan.Options? = null
         val dlg = MaterialAlertDialogBuilder(this).setTitle("Sắp hết RAM").setView(ScrollView(this).apply { addView(v) })
@@ -1241,8 +1299,26 @@ class MainActivity : AppCompatActivity() {
         results.list = list
         var job: Job? = null
         lateinit var button: TextView
+        lateinit var panes: View
         val boxes = names.mapIndexed { i, n ->
             CheckBox(this).apply { text = n; isChecked = scanFlags[i]; setOnCheckedChangeListener { _, v -> scanFlags[i] = v } }
+        }
+        // before the first scan the boxes come with explanations, later they are one row and the results get the room
+        val slim = row().apply { setPadding(dp(14), 0, dp(14), 0) }
+        val slimScroll = HorizontalScrollView(this).apply { addView(slim); isVisible = false }
+        val full = ScrollView(this).apply {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(4), dp(20), dp(16))
+                boxes.forEachIndexed { i, b -> addView(withHelp(b, scanHelp[i])) }
+            })
+        }
+        fun showResults() {
+            if (slimScroll.isVisible) return
+            boxes.forEach { (it.parent as android.view.ViewGroup).removeView(it); slim.addView(it, LinearLayout.LayoutParams(-2, -2)) }
+            full.isVisible = false
+            slimScroll.isVisible = true
+            panes.isVisible = true
         }
         fun idle() {
             bar.visibility = View.INVISIBLE
@@ -1255,6 +1331,7 @@ class MainActivity : AppCompatActivity() {
             boxes.forEach { it.isEnabled = false }
             job = lifecycleScope.launch {
                 val me = coroutineContext[Job]
+                val asking = launch { askAboutSlowClasses(state.watch) }
                 try {
                     val r = withContext(Session.dispatcher) { Scan.run(o, state, { results.add(gen, it) }) { s -> stat.post { if (me?.isActive == true) stat.text = s } } }
                     idle()
@@ -1270,6 +1347,8 @@ class MainActivity : AppCompatActivity() {
                 } catch (t: Throwable) {
                     stat.text = "Scan failed: ${explain(t)}"
                     idle()
+                } finally {
+                    asking.cancel()
                 }
             }
         }
@@ -1285,6 +1364,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             Scan.last = null
+            showResults()
             run(o, Scan.State(), results.clear())
         }
         button = textButton("Scan", ::go)
@@ -1296,16 +1376,19 @@ class MainActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(head)
-            addView(HorizontalScrollView(context).apply { addView(row().apply { setPadding(dp(14), 0, dp(14), 0); boxes.forEach(::addView) }) })
+            addView(slimScroll)
             addView(stat)
             addView(bar)
+            addView(full, LinearLayout.LayoutParams(-1, 0, 1f))
         }
+        panes = resultDialog(head, box, list, results) { job?.cancel() }
+        panes.isVisible = false
         Scan.last?.let { r ->
             val gen = results.clear()
             r.hits.forEach { results.add(gen, it) }
             stat.text = r.summary
+            showResults()
         }
-        resultDialog(head, box, list, results) { job?.cancel() }
     }
 
     private fun usagesDialog(n: JavaNode) {

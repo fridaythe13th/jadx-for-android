@@ -15,8 +15,8 @@ android {
         applicationId = "io.jadxdroid"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.13"
+        versionCode = 17
+        versionName = "1.16"
         buildConfigField("String", "JADX_VERSION", "\"$jadxVersion\"")
     }
     buildFeatures { buildConfig = true }

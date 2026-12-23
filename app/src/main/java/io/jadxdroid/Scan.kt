@@ -28,6 +28,9 @@ object Scan {
     /** One scan, which can stop when memory runs low and go on later with other options. */
     class State {
         internal var finder: Finder? = null
+
+        /** Knows the classes in work, to offer the user to skip a slow one. */
+        val watch = Skip.Watch()
         internal val failed = AtomicInteger()
         internal var manifestDone = false
         internal var packersDone = false
@@ -42,8 +45,9 @@ object Scan {
         var low = false
         var classCount = 0
 
-        /** Memory in use when the scan stopped, before the cleaning. */
+        /** Memory in use at the moment that stopped the scan. The threads free some of it while they end. */
         var usedAtStop = 0L
+            private set
 
         /** False when even the cleaned memory is too full to go on. */
         val canResume get() = usedMemory() < maxMemory() * WARN_AGAIN_AT / 100
@@ -61,9 +65,18 @@ object Scan {
                 if (System.nanoTime() - checkedAt < 500_000_000L) return false
                 Runtime.getRuntime().gc()
                 checkedAt = System.nanoTime()
-                if (usedMemory() >= limit) low = true
+                val used = usedMemory()
+                if (used >= limit) stopAt(used)
                 return low
             }
+        }
+
+        /** The first thread that finds the memory full counts. */
+        @Synchronized
+        internal fun stopAt(used: Long) {
+            if (low) return
+            usedAtStop = used
+            low = true
         }
     }
 
@@ -306,7 +319,23 @@ object Scan {
     }
 
     /** onHit and onProgress are called from worker threads. */
-    suspend fun run(o: Options, st: State, onHit: (Hit) -> Unit, onProgress: (String) -> Unit): Result = coroutineScope {
+    suspend fun run(o: Options, st: State, onHit: (Hit) -> Unit, onProgress: (String) -> Unit): Result {
+        st.watch.begin()
+        try {
+            return scan(o, st, onHit, onProgress)
+        } finally {
+            // the threads are done: make jadx start again from zero if one of the skipped classes is opened later
+            val half = st.watch.end()
+            if (half.isNotEmpty()) lock.write {
+                for (c in half) {
+                    c.unload()
+                    c.add(AFlag.CLASS_DEEP_RELOAD)
+                }
+            }
+        }
+    }
+
+    private suspend fun scan(o: Options, st: State, onHit: (Hit) -> Unit, onProgress: (String) -> Unit): Result = coroutineScope {
         val d = Session.decompiler ?: return@coroutineScope Result(emptyList(), "")
         val f = st.finder ?: Finder(onHit).also { st.finder = it }
         val failed = st.failed
@@ -341,7 +370,7 @@ object Scan {
                 resource(r, o, f)
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (e is OutOfMemoryError) st.low = true
+                if (e is OutOfMemoryError) st.stopAt(maxMemory())
                 LogProvider.add("ERROR scan in ${r.deobfName}: $e")
                 failed.incrementAndGet()
             }
@@ -365,12 +394,14 @@ object Scan {
                         if (st.outOfRoom()) break
                         val c = list.getOrNull(next.getAndIncrement()) ?: break
                         try {
-                            val code = cache.getCode(c.rawName) ?: c.code
+                            val code = cache.getCode(c.rawName) ?: st.watch.run { c.code }
                             f.text(code, rules) { r, pos, line -> Hit("${r.title}  ·  ${c.fullName}", line, r.level.icon, pos = pos, cls = c, rank = r.level.ordinal + 1, note = r.note) }
+                        } catch (_: Skip.Skipped) {
+                            // already in the log
                         } catch (e: Throwable) {
                             LogProvider.add("ERROR scan: can't check ${c.fullName}: $e")
                             failed.incrementAndGet()
-                            if (e is OutOfMemoryError) st.low = true
+                            if (e is OutOfMemoryError) st.stopAt(maxMemory())
                         }
                         st.classes += c.rawName
                         val n = st.classesDone
@@ -380,11 +411,11 @@ object Scan {
             }.awaitAll()
         }
         if (st.low) {
-            st.usedAtStop = usedMemory()
             unloadClasses(d)
         }
         val s = StringBuilder(if (f.hits.isEmpty()) "Nothing found" else f.levels.entries.filter { it.value.get() > 0 }.joinToString("  ·  ") { "${it.value.get()} ${it.key.label}" })
         f.perRule.entries.filter { it.value.get() > MAX_PER_RULE }.sortedBy { it.key }.forEach { s.append("\n${it.key}: showing $MAX_PER_RULE / ${it.value.get()}") }
+        if (st.watch.skipped.isNotEmpty()) s.append("  ·  ${st.watch.skipped.size} slow classes skipped, see Log")
         if (failed.get() > 0) s.append("  ·  ${failed.get()} files could not be checked, see Log")
         Result(f.hits, s.toString())
     }

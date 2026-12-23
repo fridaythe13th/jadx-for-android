@@ -3,14 +3,17 @@ import com.android.build.api.instrumentation.ClassContext;
 import com.android.build.api.instrumentation.ClassData;
 import com.android.build.api.instrumentation.InstrumentationParameters;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import java.util.HashSet;
 import java.util.Set;
 
 /**
  * Redirects the few JDK calls used by jadx that are missing on Android
  * (InputStream.readAllBytes is API 33+, Path.of is API 34+, java.awt never) to io.jadxdroid.Compat.
+ * Also lets io.jadxdroid.Skip end the work on a class that takes too long.
  */
 public abstract class JadxAndroidPatch implements AsmClassVisitorFactory<InstrumentationParameters.None> {
     static final String COMPAT = "io/jadxdroid/Compat";
@@ -32,9 +35,54 @@ public abstract class JadxAndroidPatch implements AsmClassVisitorFactory<Instrum
                         || (cls.equals("jadx.core.dex.nodes.RootNode") && name.equals("runPreDecompileStage"))) {
                     mv = new Phases(mv);
                 }
-                return new Patch(mv);
+                mv = new Patch(mv);
+                if (cls.equals("jadx.core.ProcessClass")) {
+                    mv = new Process(mv);
+                }
+                return cls.startsWith("jadx.core.") ? new Loops(mv) : mv;
             }
         };
+    }
+
+    private static final String SKIP = "io/jadxdroid/Skip";
+
+    /** Calls Skip.check() before every jump back, so each loop can be left. */
+    static class Loops extends MethodVisitor {
+        private final Set<Label> seen = new HashSet<>();
+
+        Loops(MethodVisitor mv) {
+            super(Opcodes.ASM9, mv);
+        }
+
+        @Override
+        public void visitLabel(Label label) {
+            seen.add(label);
+            super.visitLabel(label);
+        }
+
+        @Override
+        public void visitJumpInsn(int op, Label label) {
+            if (seen.contains(label)) {
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, SKIP, "check", "()V", false);
+            }
+            super.visitJumpInsn(op, label);
+        }
+    }
+
+    /** Sends the calls of the private ProcessClass.process through Skip, which keeps track of them. */
+    static class Process extends MethodVisitor {
+        Process(MethodVisitor mv) {
+            super(Opcodes.ASM9, mv);
+        }
+
+        @Override
+        public void visitMethodInsn(int op, String owner, String name, String desc, boolean itf) {
+            if (owner.equals("jadx/core/ProcessClass") && name.equals("process") && desc.equals("(Ljadx/core/dex/nodes/ClassNode;Z)Ljadx/api/ICodeInfo;")) {
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, SKIP, name, "(Ljadx/core/ProcessClass;Ljadx/core/dex/nodes/ClassNode;Z)Ljadx/api/ICodeInfo;", false);
+                return;
+            }
+            super.visitMethodInsn(op, owner, name, desc, itf);
+        }
     }
 
     /** Reports the stages of JadxDecompiler.load() to io.jadxdroid.LoadLog. */
