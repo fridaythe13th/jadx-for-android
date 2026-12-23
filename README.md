@@ -1,5 +1,31 @@
 # JADX Droid
 
+## Tản mạn về một công cụ sinh ra từ sự lười
+
+Trước đây, muốn decompile hay reverse một app Android thì phải tải về đủ thể loại công cụ: nào là adb, dex2jar, jadx, apktool... vân vân và mây mây.
+
+Xong rồi còn phải trải qua 7 7 49 bước nữa mới bung được nó ra mà đọc. Rồi lại dò tìm những thứ mà chính mình cũng không biết nó là gì và nằm ở đâu, cũng không biết nó trông như thế nào.
+
+Thử tưởng tượng bạn đang dùng một app nào đó trên chợ, của một anh bạn đồng nghiệp, hay của một tổ chức quen thuộc. Bạn thấy có gì đó bất thường, hay đơn giản chỉ là nổi hứng muốn biết bên trong nó có gì.
+
+Thế là bạn phải export apk, chép vào máy tính, rồi lôi đống công cụ với 7 7 49 bước ở trên ra.
+
+Mà tôi thì lười. Lười nhưng lại tò mò, và muốn biết ngay lập tức. Nên tôi đẻ ra cái này.
+
+Mở jadx-for-android lên, chọn luôn cái app mình đang dùng, trên chính cái điện thoại của mình, không phải chạy ngay về nhà mở máy tính hay đợi đến dịp ngồi vào bàn làm việc mới làm được. Và... mọi thứ gần như được phơi bày trước mắt, chỉ bằng vài cú chạm.
+
+App này sinh ra để hỗ trợ dò quét, HỖ TRỢ, nhớ là chỉ HỖ TRỢ thôi nhé, giúp bạn bảo vệ chính ứng dụng của mình. Nó không nhằm tiếp tay cho tội phạm, vì chỉ bấy nhiêu đây thôi chưa đủ để trở thành tội phạm công nghệ :))))
+
+Đây đều là những kỹ thuật hết sức cơ bản mà ai có chút chuyên môn cũng học và làm được. Không có chuyên môn thì làm theo vài cái tuts trên mạng cũng xong.
+
+Vậy nên, nếu ứng dụng của bạn không che giấu nổi những thứ quan trọng trước công cụ của một thằng lười, tức là nó không hề an toàn.
+
+App chạy trên lõi của [jadx](https://github.com/skylot/jadx), cảm ơn tác giả skylot và những người đóng góp. Và tất nhiên là không thể thiếu được sự trợ giúp của thằng cộng sự Cờ Lau.
+
+Tải về và xem mã nguồn: https://github.com/fridaythe13th/jadx-for-android
+
+---
+
 An unofficial Android app for [jadx](https://github.com/skylot/jadx): open an APK on your phone or tablet, read its decompiled code, search it and scan it for weak spots. It runs `jadx-core` 1.5.6 on the device and needs no root, computer or internet connection.
 
 [English](#user-guide) · [Tiếng Việt](#tiếng-việt)
